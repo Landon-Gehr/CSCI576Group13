@@ -1,4 +1,4 @@
-from typing import Any, cast
+from typing import Any, cast, overload
 
 import gymnasium as gym
 import numpy as np
@@ -6,15 +6,33 @@ from gymnasium.envs.classic_control import CartPoleEnv
 from numpy.typing import NDArray
 
 State = tuple[float, float, float, float]
+ResetResult = tuple[NDArray[np.float32], dict[str, Any]]
 
 
 class PoleBalancingSimulation(gym.Wrapper):
-    """CartPole with seeded resets and the full state as its observation."""
-
     def __init__(self, observation_mode: str = "full") -> None:
         if observation_mode != "full":
             raise ValueError(f"Unsupported CartPole observation mode: {observation_mode!r}")
         super().__init__(gym.make("CartPole-v1"))
+
+    @overload
+    def reset(
+        self,
+        *,
+        seed: int | None = None,
+        initial_state: State | None = None,
+        options: dict[str, Any] | None = None,
+    ) -> ResetResult: ...
+
+    @overload
+    def reset(
+        self,
+        seed: int | None,
+        /,
+        initial_state: State | None = None,
+        *,
+        options: dict[str, Any] | None = None,
+    ) -> ResetResult: ...
 
     def reset(
         self,
@@ -22,7 +40,7 @@ class PoleBalancingSimulation(gym.Wrapper):
         initial_state: State | None = None,
         *,
         options: dict[str, Any] | None = None,
-    ) -> tuple[NDArray[np.float32], dict[str, Any]]:
+    ) -> ResetResult:
         if initial_state is None:
             return super().reset(seed=seed, options=options)
 
@@ -36,9 +54,8 @@ class PoleBalancingSimulation(gym.Wrapper):
         cartpole.state = state.copy()
         return state.astype(np.float32), info
 
-    def step(
-        self, action: float
-    ) -> tuple[NDArray[np.float32], float, bool, bool, dict[str, Any]]:
+    def step(self, action: float) -> tuple[NDArray[np.float32], float, bool, bool, dict[str, Any]]:
         if action not in (0, 1):
             raise ValueError(f"CartPole action must be 0 or 1, got {action!r}")
-        return super().step(int(action))
+        observation, reward, terminated, truncated, info = super().step(int(action))
+        return observation, float(reward), terminated, truncated, info
