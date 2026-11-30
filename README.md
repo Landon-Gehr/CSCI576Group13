@@ -2,7 +2,7 @@
 
 CSCI 576 Deep Learning Fall 2026 Project
 
-# NEAT: NeuroEvolution of Augmenting Topologies
+## NEAT: NeuroEvolution of Augmenting Topologies
 
 A custom implementation of **NeuroEvolution of Augmenting Topologies (NEAT)** using PyTorch.
 
@@ -23,7 +23,8 @@ cd CSCI576Group13
 
 ### 3. Create the Conda Environment
 
-The project includes an `environment.yaml` file containing the dependencies required to run the project.
+The project includes an `environment.yaml` file containing
+the dependencies required to run the project.
 
 From the project root directory, create the environment with:
 
@@ -31,11 +32,13 @@ From the project root directory, create the environment with:
 conda env create -f environment.yaml
 ```
 
-This creates a Conda environment using the dependencies and environment name specified in `environment.yml`.
+This creates a Conda environment using the dependencies
+and environment name specified in `environment.yml`.
 
 ### 4. Activate the Environment
 
-After creating the environment, activate it using the environment name specified by the `name` field in `environment.yml`:
+After creating the environment,
+activate it using the environment name specified by the `name` field in `environment.yml`:
 
 ```bash
 conda activate neat-env
@@ -43,7 +46,8 @@ conda activate neat-env
 
 ## Updating the Environment
 
-If any new packages are added to the conda environment, update the environment.yaml file with:
+If any new packages are added to the conda environment,
+update the environment.yaml file with:
 
 ```bash
 conda env export --name neat-env --no-builds > environment.yaml
@@ -53,5 +57,14 @@ to pin the exact package version.
 
 ## Tests
 
-Run from the repository root with `python -m pytest tests`.
-Use `python -m pytest --collect-only tests` to inspect the cases.
+The project includes tests. Run from the repository root:
+
+```bash
+python -m pytest tests
+```
+
+To inspect cases:
+
+```bash
+python -m pytest --collect-only tests
+```
