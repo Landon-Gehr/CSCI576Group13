@@ -1,0 +1,6 @@
+torch>=2.1
+numpy>=1.24
+gymnasium[box2d,classic-control]>=1.0,<2
+lightning>=2.5,<3
+rich>=13
+tensorboard>=2.14
