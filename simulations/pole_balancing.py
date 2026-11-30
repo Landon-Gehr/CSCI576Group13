@@ -10,10 +10,12 @@ ResetResult = tuple[NDArray[np.float32], dict[str, Any]]
 
 
 class PoleBalancingSimulation(gym.Wrapper):
-    def __init__(self, observation_mode: str = "full") -> None:
+    def __init__(self, observation_mode: str = "full", max_steps: int = 500) -> None:
         if observation_mode != "full":
             raise ValueError(f"Unsupported CartPole observation mode: {observation_mode!r}")
-        super().__init__(gym.make("CartPole-v1"))
+        if max_steps <= 0:
+            raise ValueError("CartPole max_steps must be positive")
+        super().__init__(gym.make("CartPole-v1", max_episode_steps=max_steps))
 
     @overload
     def reset(
