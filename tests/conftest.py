@@ -16,7 +16,7 @@ def env_factory() -> EnvironmentFactory:
 
 @pytest.fixture
 def evaluation() -> EvaluationAPI:
-    return cast(EvaluationAPI, importlib.import_module("experiments.evaluation"))
+    return cast(EvaluationAPI, importlib.import_module("experiments.evaluate"))
 
 
 @pytest.fixture

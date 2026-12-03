@@ -1,18 +1,8 @@
 from collections.abc import Callable, Sequence
 from statistics import mean, pstdev
-from typing import Protocol, TypedDict
+from typing import TypedDict
 
-
-class Controller[ObservationT](Protocol):
-    def reset_state(self, *, seed: int) -> None: ...
-
-    def forward(self, observation: ObservationT, /) -> int: ...
-
-
-class Environment[ObservationT](Protocol):
-    def reset(self, *, seed: int) -> tuple[ObservationT, dict[str, object]]: ...
-
-    def step(self, action: int, /) -> tuple[ObservationT, float, bool, bool, dict[str, object]]: ...
+from simulations.simulation import Controller as Controller, Environment as Environment
 
 
 Episode = TypedDict(

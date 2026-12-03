@@ -88,7 +88,7 @@
     {\LARGE\bfseries Project Package Structure}
 
     \vspace{0.25cm}
-    {\small Primary classes and responsibilities by Python module}
+    {\small NEAT, compiler, maze, and visualization boxes describe planned components. CartPole and PPO are implemented.}
 \end{center}
 
 \vspace{0.25cm}
@@ -145,8 +145,8 @@
 \node[wideclassbox, anchor=north west] (innovationclass)
     at ([xshift=0.25cm,yshift=-6.0cm]neatpkg.north west)
     {
-        \textbf{Innovation -- \texttt{innovation.py}}\\
-        \texttt{get\_cell\_innovation()}\\
+        \textbf{InnovationTracker -- \texttt{innovation.py}}\\
+        \texttt{get\_node\_innovation()}\\
         \texttt{get\_connection\_innovation()}\\
     };
 
@@ -172,11 +172,9 @@
 \node[wideclassbox, anchor=north west] (modelclass)
     at ([xshift=0.35cm,yshift=-0.9cm]modelpkg.north west)
     {
-        \textbf{Model -- \texttt{model.py}}\\
+        \textbf{Compiled controller (planned)}\\
         \texttt{forward()}\\
-        \texttt{reset\_state()}\\
-        \texttt{get\_state()}\\
-        \texttt{set\_state()}
+        \texttt{reset\_state(seed=...)}
     };
 
 \node[wideclassbox, anchor=north west] (compilerclass)
@@ -194,7 +192,7 @@
         \textbf{Cells -- \texttt{cells.py}}\\[2pt]
         FFNN, RNN, and LSTM
         tensor operations and
-        execution coordination.
+        execution. \texttt{model.py} contains the PPO ActorCritic.
     };
 
 % ------------------------------------------------------------
@@ -247,7 +245,7 @@
     };
 
 % ------------------------------------------------------------
-% visualization/
+% visualizations/
 % ------------------------------------------------------------
 
 \node[package, minimum width=13.5cm, minimum height=3.5cm,
@@ -255,7 +253,7 @@
 
 \node[package title]
     at ([xshift=0.25cm,yshift=-0.2cm]vizpkg.north west)
-    {\texttt{visualization/}};
+    {\texttt{visualizations/}};
 
 \node[wideclassbox, anchor=north west] (topologyclass)
     at ([xshift=0.35cm,yshift=-0.9cm]vizpkg.north west)
@@ -298,8 +296,7 @@
     at ([xshift=6.2cm,yshift=-0.9cm]exppkg.north west)
     {
         \textbf{Evaluation -- \texttt{evaluate.py}}\\[2pt]
-        Evaluate saved genomes
-        and compare results.
+        Evaluate controllers across seeds and summarize returns.
     };
 
 \node[classbox, anchor=north west] (experimentconfig)
@@ -365,7 +362,7 @@
 
 \node[classnode] (genome) at (7,-6.0) {Genome};
 \node[classnode] (species) at (-2,-6.0) {Species};
-\node[classnode] (tracker) at (-2,-7.0) {Innovation};
+\node[classnode] (tracker) at (-2,-7.0) {InnovationTracker};
 
 \node[classnode] (nodegene) at (7,-4.0) {NodeGene};
 \node[classnode] (connectiongene) at (4,-4) {ConnectionGene};
@@ -382,11 +379,11 @@
 % ------------------------------------------------------------
 
 \node[classnode] (compiler) at (13,-4) {Compiler};
-\node[classnode] (model) at (13,-6.0) {Model};
+\node[classnode] (model) at (13,-6.0) {Compiled controller};
 \node[classnode] (execution) at (13,-8.0) {Cells};
 
 \draw[dependency] (compiler) -- (genome);
-\draw[relation] (genome) -- (model);
+
 \draw[dependency] (compiler) -- (model);
 \draw[dependency] (model) -- (execution);
 
@@ -411,7 +408,7 @@
 
 \draw[dependency] (topology) -- (genome);
 \draw[dependency] (replay) -- (simulation);
-\draw[relation] (simulation) -- (genome);
+\draw[dependency] (simulation) -- (model);
 
 % ------------------------------------------------------------
 % Boxed legend

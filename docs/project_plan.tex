@@ -12,7 +12,7 @@
 \usepackage{tikz}
 \usepackage{float}
 \usepackage{url}
-\bibliographystyle{IEEEtran}
+\bibliographystyle{plain}
 
 \usetikzlibrary{
     arrows.meta,
@@ -138,7 +138,11 @@ The implementation will support networks containing feedforward (FFNN),
 recurrent (RNN), and long short-term memory (LSTM) cells. PyTorch will be
 used for tensor operations and GPU acceleration, but its gradients and backpropagation will not be necessary for the genetic algorithm.
 
-This project is designed to evolve a neural network (NN)for an arbitrary user defined simulation. The main test cases are pole balancing and maze solving.
+This project is designed to evolve a neural network (NN) for an arbitrary user defined simulation. CartPole is the implemented simulation. Maze solving is planned.
+The original proposal assigns NEAT to Landon Gehr, simulation and evaluation to
+Julius Pierce, and neural network implementation to Carson Evans (member 3).
+The PPO baselines already run independently of the planned NEAT compiler.
+Their four-environment sweep is reported in \texttt{ppo\_performance.md}.
 
 % ============================================================
 \section{Terminology}
@@ -456,13 +460,13 @@ In this example each node and its connections are referred to as genes and their
 
 This example shows the type of mutations possible: change weights, add or remove connections, add or remove nodes, add or remove layers, change cell type.
 
-The mutation shown adds a new connection from \(x_1\) to \(h_2\). The
+The mutation shown adds a new connection from \(x_1\) to \(h_1\). The
 resulting genome has a different topology and therefore describes a
 different network. The original genes are retained, while the new
 connection is represented by an additional connection gene with its
 own innovation number.
 
-A wight update is a mutation a genome without changing its topology.
+A weight mutation changes a parameter while preserving the topology.
 
 % ============================================================
 \subsection{How NEAT Evolves Networks}
@@ -593,7 +597,9 @@ such as a maximum number of generations or a target fitness.
 \section{Project Structure}
 % ============================================================
 
-The project is organized into the following structure.
+The tree includes implemented modules and placeholders. The NEAT package,
+genome compiler, maze, visualization modules, and evolutionary training entry
+point are placeholders. Their descriptions below specify planned work.
 
 \begin{verbatim}
 project/
@@ -608,19 +614,25 @@ project/
         model.py
         compiler.py
         cells.py
+        random_policy.py
 
     simulations/
         simulation.py
         maze.py
         pole_balancing.py
 
-    visualization/
+    visualizations/
         topology.py
         replay.py
 
     experiments/
         train.py
         evaluate.py
+        ppo.py
+        ppo_common.py
+        ppo_train.py
+        ppo_evaluate.py
+        random_baseline.py
         configs/
 \end{verbatim}
 
@@ -660,7 +672,7 @@ project/
 
 \begin{description}
 
-    \item[\textbf{\texttt{Model} -- \texttt{model.py}}]
+    \item[\textbf{Planned compiled model}]
     \hspace{1em}Represents an executable network compiled from a genome.
     Exposes the forward-pass interface and manages runtime recurrent
     state, including state reset between episodes.
@@ -763,7 +775,7 @@ cell, and each directed connection specifies how information flows
 between two cells. The compiler converts this graph into an execution
 plan that can be evaluated using PyTorch tensors.
 
-The initial implementation supports three cell types:
+The NEAT compiler design supports three cell types:
 
 \begin{itemize}
     \item \textbf{FFNN:} A feedforward cell with no state carried between
@@ -886,7 +898,7 @@ retained, added, and exposed through the hidden state.
 
 \subsection{Batched Execution}
 
-The simulation can evaluate multiple agents together. If a batch
+A future optimization could evaluate compatible agents together. If a batch
 contains \(B\) agents, their observations and compatible cell states
 can be represented using tensors with a leading batch dimension. For
 example, a batch of \(B\) agents with \(d\) input features has an
@@ -922,105 +934,59 @@ preceding layer.
 
 % ============================================================
 \section{Simulation and Episode Evaluation}
-% ============================================================
+\label{sec:handoff}
+The implemented controller protocol in \texttt{simulations/simulation.py}
+is the handoff between the model and evaluation code. For each episode,
+the evaluator calls \texttt{reset\_state(seed=controller\_seed)} and then
+\texttt{forward(observation)} once per timestep. CartPole supplies a
+one-dimensional NumPy float32 array. Full observations contain cart position,
+cart velocity, pole angle, and angular velocity, in that order. Partial
+observations contain cart position and pole angle. The controller returns
+one integer action (0 for left or 1 for right).
 
-The base \texttt{Simulation} class provides a generic episode loop.
-Environment-specific subclasses implement the operations that depend
-on the simulation itself.
+For the PPO baseline, \texttt{ActorCritic.forward(x, state=None)} in
+\texttt{models/model.py} accepts a tensor shaped [batch, time, features]
+and returns logits, values, and the next recurrent state. To use this network
+with the controller protocol, a wrapper must convert one observation to
+[1, 1, features], keep the returned state between steps, clear it at reset,
+and select an integer action from the logits. A sampled policy should
+initialize its action generator from the controller seed.
 
-The generic loop performs the following steps:
+For the planned NEAT path, Landon supplies the genome and Carson compiles
+its enabled graph into a controller with the same episode interface.
+Agree on gene field names, input/output node ordering, and the decoding
+of output activations into actions before integrating the compiler.
+For packed LSTM parameters, \texttt{models.cells.lstm\_step} expects
+input, forget, candidate, output gate order and returns (hidden, cell).
 
-\begin{enumerate}
-    \item Reset the environment and the recurrent states of the models.
-    \item Obtain observations for all active agents.
-    \item Evaluate each model to produce an action.
-    \item Apply the actions to the simulation.
-    \item Update fitness and other metrics.
-    \item Optionally record simulation data.
-    \item Repeat until all agents have terminated or the time limit is
-    reached.
-    \item Finalize fitness, metrics, and optional trajectory data.
-\end{enumerate}
+\texttt{Simulation.run\_sim(models, *, seed=0, controller\_seed=0)}
+runs controllers sequentially from the same environment seed and returns
+a list of fitness values in input order. CartPole fitness is cumulative reward.
+\texttt{reset(seed=...)} returns (observation, info).
+\texttt{step(action)} returns (observation, reward, terminated, truncated, info).
+Either termination flag ends the episode.
 
-The simulation interface should provide the following environment
-operations:
+For comparisons across seeds, \texttt{experiments.evaluate.evaluate\_controller}
+takes keyword arguments \texttt{env\_factory}, \texttt{controller\_factory},
+\texttt{seeds}, and \texttt{controller\_seed}. It returns per-episode records,
+mean return, and population standard deviation. Use the same observation
+mode and evaluation seeds when comparing controllers.
 
-\begin{description}
-
-    \item[\texttt{reset(seed=None, initial\_states=None)}]
-    \hspace{1em}Initialize the environment, optionally using a seed or
-    supplied initial states.
-
-    \item[\texttt{get\_observations()}]
-    \hspace{1em}Return the observations supplied to the agents' models.
-
-    \item[\texttt{step(actions, active\_mask)}]
-    \hspace{1em}Advance the environment using the actions of agents that
-    are still active.
-
-    \item[\texttt{is\_done()}]
-    \hspace{1em}Determine which agents have terminated.
-
-    \item[\texttt{get\_record()}]
-    \hspace{1em}Return the simulation-defined information to be stored
-    by the trajectory recorder.
-
-    \item[\texttt{evaluate()}]
-    \hspace{1em}Return final fitness and metrics for each agent.
-
-\end{description}
-
-Agents may terminate at different timesteps. The simulation therefore
-maintains an active-agent mask and prevents terminated agents from
-continuing to affect the environment or their recurrent states.
-
-A genome may be evaluated over multiple episodes, such as different
-initial conditions or random seeds. NEAT aggregates the resulting
-fitness values to determine the genome's fitness for that generation.
-Whenever possible, genomes should be evaluated using equivalent
-initial conditions so that fitness comparisons are fair.
-
-% ============================================================
 \section{Trajectory Recording and Replay}
-% ============================================================
+During \texttt{run\_sim}, the recorder copies \texttt{get\_record()}.
+CartPole records the full four-component state in both observation modes.
+\texttt{set\_trajectory\_method(method, interval=N)} accepts
+\texttt{last} (default, final state), \texttt{all}, \texttt{interval}
+or its alias \texttt{step} (every positive $N$ steps starting at zero),
+or a callable taking a timestep and returning a boolean.
+\texttt{get\_trajectory(model\_id)} returns a list of records for that
+controller index from the latest run. Action-based replay is planned and
+would require separately recording the initial state and actions.
 
-Three types of data should remain conceptually separate:
-
-\begin{enumerate}
-    \item \textbf{Environment state:} The complete internal state
-    maintained by the simulation.
-    \item \textbf{Observation:} The subset of information provided to
-    the neural network at a given timestep.
-    \item \textbf{Trajectory record:} The information selected for
-    storage and later analysis or visualization.
-\end{enumerate}
-
-The simulation defines the contents of a record through
-\texttt{get\_record()}. The default \texttt{set\_trajectory\_method()} must be overloaded by a child class to set more custom trajectory tracking logic.
-
-The recorder should support the following policies:
-
-\begin{itemize}
-    \item \texttt{last}: retain only the final record.
-    \item \texttt{all}: retain every timestep.
-    \item \texttt{interval}: retain every \(N\)-th timestep.
-    \item \texttt{custom}: use a user-provided callback or event condition.
-\end{itemize}
-
-Tracking is separate from trajectory recording. It is an opt-in feature
-for selected agents that stores the initial simulation state and the
-actions taken at each timestep. Optional observations or additional
-state information may also be stored.
-
-Replay uses the saved action sequence to advance the simulation from
-its recorded initial state. This avoids requiring the original neural
-network to be executed again.
-
-% ============================================================
 \section{Topology Visualization}
 % ============================================================
 
-The topology visualization module plots the given genome as a
+The planned topology visualization module plots the given genome as a
 directed graph. It should distinguish input, hidden, and output nodes,
 and visually distinguish FFNN, RNN, and LSTM cells.
 
@@ -1547,395 +1513,12 @@ evolve(...)
 \end{quote}
 
 % ------------------------------------------------------------
-\subsection{Models Package}
-% ------------------------------------------------------------
-
-\subsubsection{\texttt{models/model.py}}
-
-\paragraph{\texttt{Model.forward()}}
-
-Evaluates the network for the supplied observations.
-
-\textbf{Signature:}
-\begin{quote}
-\begin{verbatim}
-forward(...)
-\end{verbatim}
-\end{quote}
-
-\textbf{Arguments:}
-\begin{quote}
-\begin{itemize}
-    \item \texttt{Tensor}: the simulation observations for a single model at a given timestep.
-\end{itemize}
-\end{quote}
-
-\textbf{Returns:}
-\begin{quote}
-\begin{itemize}
-    \item \texttt{Tensor}: Model's selected action.
-\end{itemize}
-\end{quote}
-
-\paragraph{\texttt{Model.reset\_state()}}
-
-Resets the recurrent state of the model.
-
-\textbf{Signature:}
-\begin{quote}
-\begin{verbatim}
-reset_state(...)
-\end{verbatim}
-\end{quote}
-
-\textbf{Arguments:}
-\begin{quote}
-\begin{itemize}
-    \item \texttt{None}: None
-\end{itemize}
-\end{quote}
-
-\textbf{Returns:}
-\begin{quote}
-\begin{itemize}
-    \item \texttt{None}: None
-\end{itemize}
-\end{quote}
-
-\subsubsection{\texttt{models/compiler.py}}
-
-\paragraph{\texttt{compile\_genome()}}
-
-Compiles a genome into an executable model.
-
-\textbf{Signature:}
-\begin{quote}
-\begin{verbatim}
-compile_genome(...)
-\end{verbatim}
-\end{quote}
-
-\textbf{Arguments:}
-\begin{quote}
-\begin{itemize}
-    \item \texttt{genome}: Genome to compile.
-\end{itemize}
-\end{quote}
-
-\textbf{Returns:}
-\begin{quote}
-\begin{itemize}
-    \item \texttt{Model}: instance of the Model class.
-\end{itemize}
-\end{quote}
-
-\paragraph{\texttt{validate\_topology()}}
-
-Checks whether a genome's topology can be compiled.
-
-\textbf{Signature:}
-\begin{quote}
-\begin{verbatim}
-validate_topology(...)
-\end{verbatim}
-\end{quote}
-
-\textbf{Arguments:}
-\begin{quote}
-\begin{itemize}
-    \item \texttt{Genome}: Genome whose topology is being checked.
-\end{itemize}
-\end{quote}
-
-\textbf{Returns:}
-\begin{quote}
-\begin{itemize}
-    \item \texttt{Bool}: Topology validation result.
-\end{itemize}
-\end{quote}
-
-
-\subsubsection{\texttt{models/cells.py}}
-
-\paragraph{Cell operations}
-
-This module implements the tensor operations for FFNN, RNN, and LSTM
-cells. The specific function names and signatures are \texttt{TODO}.
-
-% ------------------------------------------------------------
-\subsection{Simulations Package}
-% ------------------------------------------------------------
-
-\subsubsection{\texttt{simulations/simulation.py}}
-
-\paragraph{\texttt{Simulation.reset()}}
-
-Initializes or resets the simulation.
-
-\textbf{Signature:}
-\begin{quote}
-\begin{verbatim}
-reset(...)
-\end{verbatim}
-\end{quote}
-
-\textbf{Arguments:}
-\begin{quote}
-\begin{itemize}
-    \item \texttt{int}: seed.
-\end{itemize}
-\end{quote}
-
-\textbf{Returns:}
-\begin{quote}
-\begin{itemize}
-    \item \texttt{None}: None.
-\end{itemize}
-\end{quote}
-
-\paragraph{\texttt{Simulation.get\_observations()}}
-
-Returns the observations supplied to the agents' models.
-
-\textbf{Signature:}
-\begin{quote}
-\begin{verbatim}
-get_observations(...)
-\end{verbatim}
-\end{quote}
-
-\textbf{Arguments:}
-\begin{quote}
-\begin{itemize}
-    \item \texttt{Tensor}: state of the current simulation for a given model.
-\end{itemize}
-\end{quote}
-
-\textbf{Returns:}
-\begin{quote}
-\begin{itemize}
-    \item \texttt{Tensor}: Observations for the given model's simulation.
-\end{itemize}
-\end{quote}
-
-\paragraph{\texttt{Simulation.step()}}
-
-Advances the simulation using the agents' actions.
-
-\textbf{Signature:}
-\begin{quote}
-\begin{verbatim}
-step(...)
-\end{verbatim}
-\end{quote}
-
-\textbf{Arguments:}
-\begin{quote}
-\begin{itemize}
-    \item \texttt{Tensor}: Actions produced by the agents' models.
-\end{itemize}
-\end{quote}
-
-\textbf{Returns:}
-\begin{quote}
-\begin{itemize}
-    \item \texttt{None}: updates the given's model simulation.
-\end{itemize}
-\end{quote}
-
-\paragraph{\texttt{Simulation.is\_done()}}
-
-Determines whether agents or the simulation have terminated.
-
-\textbf{Signature:}
-\begin{quote}
-\begin{verbatim}
-is_done(...)
-\end{verbatim}
-\end{quote}
-
-\textbf{Arguments:}
-\begin{quote}
-\begin{itemize}
-    \item \texttt{int}: target Model instance's id in the simulation's set of models.
-\end{itemize}
-\end{quote}
-
-\textbf{Returns:}
-\begin{quote}
-\begin{itemize}
-    \item \texttt{Bool}: Termination status.
-\end{itemize}
-\end{quote}
-
-\paragraph{\texttt{Simulation.evaluate()}}
-
-Calculates the fitness and any additional metrics for the agents.
-
-\textbf{Signature:}
-\begin{quote}
-\begin{verbatim}
-evaluate(...)
-\end{verbatim}
-\end{quote}
-
-\textbf{Arguments:}
-\begin{quote}
-\begin{itemize}
-    \item \texttt{Tensor}: A given genome's simulation trajectory vector.
-\end{itemize}
-\end{quote}
-
-\textbf{Returns:}
-\begin{quote}
-\begin{itemize}
-    \item \texttt{Float}: Fitness score.
-\end{itemize}
-\end{quote}
-
-\paragraph{\texttt{Simulation.run\_sim()}}
-
-Runs a simulation episode using the supplied models.
-
-\textbf{Signature:}
-\begin{quote}
-\begin{verbatim}
-run_sim(...)
-\end{verbatim}
-\end{quote}
-
-\textbf{Arguments:}
-\begin{quote}
-\begin{itemize}
-    \item \texttt{set[Genome]}: Models or agents to evaluate.
-    \item \texttt{TODO}: Episode configuration.
-\end{itemize}
-\end{quote}
-
-\textbf{Returns:}
-\begin{quote}
-\begin{itemize}
-    \item \texttt{list[float]}: Episode evaluation results.
-\end{itemize}
-\end{quote}
-
-\paragraph{\texttt{Simulation.set\_trajectory\_method()}}
-
-Sets the policy used to record simulation trajectory data.
-
-\textbf{Signature:}
-\begin{quote}
-\begin{verbatim}
-set_trajectory_method(...)
-\end{verbatim}
-\end{quote}
-
-\textbf{Arguments:}
-\begin{quote}
-\begin{itemize}
-    \item \texttt{str|function}: Trajectory recording policy (last, all, step, custom).
-\end{itemize}
-\end{quote}
-
-\textbf{Returns:}
-\begin{quote}
-\begin{itemize}
-    \item \texttt{None}: None.
-\end{itemize}
-\end{quote}
-
-\paragraph{\texttt{Simulation.get\_trajectory()}}
-
-Returns the trajectory data recorded by the simulation.
-
-\textbf{Signature:}
-\begin{quote}
-\begin{verbatim}
-get_trajectory(...)
-\end{verbatim}
-\end{quote}
-
-\textbf{Arguments:}
-\begin{quote}
-\begin{itemize}
-    \item \texttt{int}: The target Model's id.
-\end{itemize}
-\end{quote}
-
-\textbf{Returns:}
-\begin{quote}
-\begin{itemize}
-    \item \texttt{TODO}: Recorded trajectory.
-\end{itemize}
-\end{quote}
-
-% ------------------------------------------------------------
-\subsection{Visualization Package}
-% ------------------------------------------------------------
-
-\subsubsection{\texttt{visualization/topology.py}}
-
-\paragraph{\texttt{plot\_genome()}}
-
-Plots a genome as a directed graph.
-
-\textbf{Signature:}
-\begin{quote}
-\begin{verbatim}
-plot_genome(...)
-\end{verbatim}
-\end{quote}
-
-\textbf{Arguments:}
-\begin{quote}
-\begin{itemize}
-    \item \texttt{genome}: Genome to visualize.
-    \item \texttt{TODO}: Optional visualization settings.
-\end{itemize}
-\end{quote}
-
-\textbf{Returns:}
-\begin{quote}
-\begin{itemize}
-    \item \texttt{TODO}: Plot or visualization object.
-\end{itemize}
-\end{quote}
-
-
-\subsubsection{\texttt{visualization/replay.py}}
-
-\paragraph{Replay function(s)}
-
-Replays a recorded simulation trajectory.
-
-\textbf{Signature:}
-\begin{quote}
-\begin{verbatim}
-TODO
-\end{verbatim}
-\end{quote}
-
-\textbf{Arguments:}
-\begin{quote}
-\begin{itemize}
-    \item \texttt{Simulation}: Simulation instance.
-    \item \texttt{Tensor}: Recorded trajectory or replay data.
-    \item \texttt{TODO}: Optional replay settings.
-\end{itemize}
-\end{quote}
-
-\textbf{Returns:}
-\begin{quote}
-\begin{itemize}
-    \item \texttt{TODO}: TODO.
-\end{itemize}
-\end{quote}
-
-
-% ============================================================
-% References
-% ============================================================
-
+\subsection{Model and simulation interfaces}
+Section~\ref{sec:handoff} specifies the implemented episode interface and
+the PPO tensor interface. The planned compiler entry point
+\texttt{compile\_genome(genome)} should validate the enabled graph, order
+its cells, and return an executable controller. The visualization modules
+are planned consumers of genomes and recorded trajectories.
 \clearpage
 \phantomsection
 \addcontentsline{toc}{section}{References}
