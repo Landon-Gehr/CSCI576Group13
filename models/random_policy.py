@@ -1,12 +1,13 @@
-from random import Random
+import numpy as np
 
 
 class RandomPolicy:
-    def __init__(self) -> None:
-        self._rng = Random()
+    def __init__(self, num_outputs, seed=0):
+        self.num_outputs = num_outputs
+        self.rng = np.random.default_rng(seed)
 
-    def reset_state(self, seed: int | None = None) -> None:
-        self._rng.seed(seed)
+    def reset_state(self):
+        pass
 
-    def forward(self, observation: object) -> int:
-        return self._rng.randrange(2)
+    def forward(self, observation):
+        return self.rng.random(self.num_outputs)
