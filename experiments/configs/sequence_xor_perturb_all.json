@@ -1,0 +1,5 @@
+{
+ "genome": {"weight_perturb_rate": 1.0, "weight_replace_rate": 0.05},
+ "neat": {"population_size": 100},
+ "simulation": {"num_episodes": 32}
+}

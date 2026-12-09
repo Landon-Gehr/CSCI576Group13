@@ -1,0 +1,5 @@
+{
+ "genome": {},
+ "neat": {"population_size": 100},
+ "simulation": {"num_episodes": 32}
+}

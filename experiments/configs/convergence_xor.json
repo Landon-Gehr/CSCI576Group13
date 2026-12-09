@@ -1,0 +1,5 @@
+{
+ "genome": {},
+ "neat": {"population_size": 50},
+ "simulation": {"min_length": 3, "max_length": 8, "num_episodes": 16, "one_length_per_evaluation": true}
+}

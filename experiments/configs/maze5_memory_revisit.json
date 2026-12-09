@@ -1,0 +1,5 @@
+{
+ "genome": {"output_activation": "identity"},
+ "neat": {"population_size": 100, "num_random_agents": 10},
+ "simulation": {"maze_cells": 5, "num_episodes": 5, "illegal_move_penalty": 0.0, "exit_bonus": 10.0, "reverse_move_penalty": 5.0, "timeout_distance": "closest", "start_far_from_exit": true, "distance_weight": 5.0, "loop_fraction": 0.2, "count_turns": true, "previous_move_input": false, "revisit_penalty": 2.0}
+}

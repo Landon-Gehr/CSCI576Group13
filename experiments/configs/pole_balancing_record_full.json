@@ -1,0 +1,6 @@
+{
+ "genome": {},
+ "neat": {"population_size": 30},
+ "simulation": {"observation_mode": "full", "action_mode": "continuous", "num_episodes": 5, "max_steps": 1200,
+                "initial_state_bound": 0.1}
+}
